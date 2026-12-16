@@ -1,331 +1,170 @@
-# Tasknote — Task Management App
+# TaskNote — Full-Stack Task Management
 
-A full-stack task management application with a React frontend and NestJS/PostgreSQL backend. Built as a developer portfolio project demonstrating modern full-stack practices, accessible UI, and robust data handling.
+TaskNote is a responsive task-management application maintained as two separate repositories: a React/Vite frontend and a NestJS API backed by PostgreSQL.
 
-[GitHub Repository](https://github.com/Amir97t/todo)
+The project demonstrates frontend application design, API integration, authenticated sessions, per-user data isolation, accessible interactions, and automated testing.
 
-## Overview
-
-Tasknote is a task management application featuring task and checklist management, multiple lists with an Inbox, search, filtering, sorting, and a responsive interface that works across desktop, tablet, and mobile.
-
-The frontend is a React/Vite single-page application communicating with a REST API powered by NestJS, Prisma 7, and PostgreSQL.
+- **Frontend:** https://github.com/Amir97t/todo
+- **Backend API:** https://github.com/Amir97t/todo-api
 
 ## Features
 
-- **Task management** — create, edit, delete, complete, and uncomplete tasks
-- **Multiple lists** — organize tasks into custom lists with a protected Inbox
-- **Inbox view** — manage active tasks in the selected list
-- **Completed view** — view completed tasks across all lists
-- **Checklist items** — add, edit, delete, toggle, and reorder checklist items with inline progress
-- **Search** — global search across task titles and descriptions with debounced queries
-- **Filtering & sorting** — server-side task filtering and newest/oldest sorting
-- **Responsive UI** — desktop sidebar, tablet layout transitions, and mobile drawer
-- **Light/dark theme** — persisted theme preference with CSS-variable-based theming
-- **Legacy data migration** — one-time migration from localStorage to the backend with conflict handling
-- **Mutation error feedback** — accessible error banner with human-readable messages
-- **Duplicate-submit protection** — prevents duplicate in-flight mutations per resource
-- **Accessible dialogs & drawer** — focus trapping, focus restoration, Escape handling, and inert mobile drawer
-- **Persistent UI preferences** — selected list and sidebar state are preserved locally
+- **Tasks:** Create, edit, complete, reopen, and delete tasks.
+- **Lists:** Organize tasks into custom lists, with a protected Inbox for each account.
+- **Checklists:** Add, edit, complete, delete, and reorder checklist items.
+- **Search:** Debounced search across task titles and descriptions.
+- **Filtering and sorting:** Filter by list and completion state; sort by newest, oldest, title A–Z, or title Z–A.
+- **Completed view:** Review completed tasks across the user's lists.
+- **Authentication:** Register, sign in, restore a session, and sign out.
+- **Per-user data isolation:** Authenticated users only access their own lists and tasks.
+- **Responsive interface:** Desktop sidebar, tablet layout, and mobile navigation drawer.
+- **Themes:** Persistent light and dark appearance preferences.
+- **Legacy-data migration:** Migrate supported task and list data from the earlier localStorage-based version to the API, with conflict handling.
+- **Accessible interactions:** Dialog and drawer focus management, keyboard dismissal, focus restoration, and readable mutation-error feedback.
+- **Mutation safeguards:** Prevent duplicate in-flight submissions for the same resource.
 
-## Tech Stack
+## Technology Stack
 
-| Layer                | Technologies                                                   |
-| -------------------- | -------------------------------------------------------------- |
-| **Frontend**         | React 19, Vite 8, React Router 7, Tailwind CSS 4, Lucide React |
-| **Testing**          | Vitest 5, Testing Library, jsdom                               |
-| **Backend**          | NestJS 12, Prisma 7, PostgreSQL                                |
-| **Database Adapter** | `@prisma/adapter-pg`                                           |
+| Area | Technologies |
+| --- | --- |
+| Frontend | React 19, Vite 8, React Router 7 |
+| Styling and UI | Tailwind CSS 4, Base UI, Lucide React |
+| Client state | React Context for authentication; prop-driven application data flow |
+| API integration | Fetch API, REST, AbortController, normalized API errors |
+| Testing | Vitest 5, Testing Library, jsdom |
+| Backend | NestJS 12, TypeScript |
+| Database | PostgreSQL, Prisma 7 |
+| Authentication and security | JWT access tokens, HttpOnly refresh-token cookies, CSRF protection, configurable rate limiting |
 
 ## Architecture
 
+The browser application communicates with the API through the /api/v1 REST contract.
+
 ```text
-React / Vite SPA
-        │
-        │ REST API
-        ▼
-NestJS
-        │
-        ▼
+React 19 + Vite
+      │
+      │ same-origin /api/v1 requests (deployed)
+      │ or direct API URL (local development)
+      ▼
+NestJS REST API
+      │
+      ▼
 Prisma 7
-        │
-        ▼
+      │
+      ▼
 PostgreSQL
 ```
 
-The frontend uses a **prop-driven architecture**. Server-backed application state and mutation actions are coordinated through the `useAppData` hook and passed to pages and components through props.
+The two codebases are maintained independently:
 
-No global state library such as Redux or Zustand is used. This keeps the current application architecture relatively small and explicit while avoiding unnecessary global state management.
+- The frontend repository contains the React application, API client, authentication context, tests, and Vercel API proxy.
+- The backend repository contains the NestJS modules, DTO validation, authentication and resource-scope guards, Prisma schema, migrations, and API tests.
 
-The backend is organized by feature, with dedicated modules for lists, tasks, checklists, Prisma/database access, health checks, validation, and error handling.
+### Authentication flow
 
-## Project Structure
+- Registration and login obtain an access token from the API.
+- The access token is held in browser memory; it is not written to localStorage.
+- The refresh token is stored by the API in an HttpOnly cookie.
+- On application startup, the frontend attempts to restore the session through the refresh endpoint.
+- When an authenticated resource request returns 401, the API client attempts one session refresh and retries the original request once.
+- State-changing requests send the CSRF token in a request header; the backend validates the allowed Origin and double-submit cookie/header pair when authentication enforcement is enabled.
 
-### Frontend
-
-```text
-todo-app/
-├── src/
-│   ├── components/
-│   │   ├── common/       # Shared UI components
-│   │   ├── layout/       # Sidebar, Navbar, search, mobile drawer
-│   │   ├── list/         # List-related components
-│   │   ├── task/         # Task and checklist components
-│   │   └── ui/           # Reusable UI primitives
-│   ├── context/          # ThemeProvider
-│   ├── hooks/            # Application and reusable hooks
-│   ├── lib/              # API, migration, query, constants, utilities
-│   ├── pages/            # Inbox and Completed pages
-│   ├── routes/           # React Router configuration
-│   ├── App.jsx
-│   ├── main.jsx
-│   └── index.css
-└── test/                 # Vitest + Testing Library tests
-```
-
-### Backend
-
-```text
-todo-api/
-├── src/
-│   ├── app/
-│   │   ├── filters/      # Global exception handling
-│   │   └── pipes/        # Validation configuration
-│   ├── common/           # Shared application constants
-│   ├── generated/       # Generated Prisma Client
-│   ├── health/           # Health endpoint
-│   ├── lists/            # List CRUD
-│   ├── prisma/           # PrismaService and database access
-│   ├── tasks/            # Task and checklist CRUD
-│   ├── app.module.ts
-│   ├── configure-app.ts
-│   └── main.ts
-└── prisma/
-    ├── schema.prisma
-    └── migrations/       # Database migrations
-```
+The backend scopes lists, tasks, and checklist operations to the authenticated user. See the backend repository for the enforcement modes and security configuration.
 
 ## Getting Started
 
 ### Prerequisites
 
-- Node.js 20+
-- PostgreSQL 14+ or a compatible PostgreSQL environment
+- Node.js compatible with the versions required by Vite 8.
+- npm.
+- A running local instance of the TaskNote API and PostgreSQL for full application functionality.
 
-### 1. Clone the repository
+### 1. Clone the frontend
 
 ```bash
 git clone https://github.com/Amir97t/todo.git
 cd todo
-```
-
-The frontend and backend are maintained as separate projects, so clone the backend repository separately if needed.
-
-### 2. Install dependencies
-
-#### Frontend
-
-```bash
-cd todo-app
 npm install
 ```
 
-#### Backend
+### 2. Configure the API URL
+
+Copy the example environment file:
 
 ```bash
-cd ../todo-api
-npm install
-```
-
-### 3. Configure environment variables
-
-#### Backend
-
-Create `todo-api/.env` from the provided example:
-
-```bash
-cd todo-api
 cp .env.example .env
 ```
 
-Configure the values for your environment.
+For local development, set:
 
-#### Frontend
-
-Create `todo-app/.env` from the provided example:
-
-```bash
-cd ../todo-app
-cp .env.example .env
+```env
+VITE_API_URL=http://localhost:3000
 ```
 
-Set `VITE_API_URL` to the backend base URL.
-
-### 4. Set up the database
-
-From the backend directory:
+### 3. Start the frontend
 
 ```bash
-cd ../todo-api
-npx prisma generate
-npx prisma migrate dev
-```
-
-The initial migrations create the required database structure and system Inbox list.
-
-### 5. Start the development servers
-
-Run the backend:
-
-```bash
-cd todo-api
-npm run start:dev
-```
-
-By default, the backend runs on:
-
-```text
-http://localhost:3000
-```
-
-Run the frontend in a second terminal:
-
-```bash
-cd todo-app
 npm run dev
 ```
 
-The Vite development server runs on its default local port, typically:
+Vite starts the frontend at its local development URL, usually http://localhost:5173.
 
-```text
-http://localhost:5173
-```
+### 4. Start the backend separately
 
-## Environment Variables
-
-### Backend
-
-| Variable       | Required | Description                              | Example                                                        |
-| -------------- | -------- | ---------------------------------------- | -------------------------------------------------------------- |
-| `DATABASE_URL` | Yes      | PostgreSQL connection string             | `postgresql://user:pass@localhost:5432/todo_dev?schema=public` |
-| `PORT`         | No       | Backend server port                      | `3000`                                                         |
-| `CORS_ORIGIN`  | Yes      | Comma-separated allowed frontend origins | `http://localhost:5173,http://127.0.0.1:5173`                  |
-
-### Frontend
-
-| Variable       | Required | Description          | Example                 |
-| -------------- | -------- | -------------------- | ----------------------- |
-| `VITE_API_URL` | Yes      | Backend API base URL | `http://localhost:3000` |
-
-> **Never commit real secrets.** Environment files containing secrets are gitignored. Use the provided `.env.example` files as templates.
+Follow the setup instructions in the TaskNote API README. The API normally listens on http://localhost:3000; configure its CORS_ORIGIN to include the exact frontend origin used by your local Vite server.
 
 ## Available Scripts
 
-### Frontend
+| Command | Purpose |
+| --- | --- |
+| npm run dev | Start the Vite development server |
+| npm run build | Create the production frontend build |
+| npm run preview | Preview the production build locally |
+| npm run lint | Run ESLint |
+| npm test | Run the Vitest suite |
+| npm run test:unit | Run the unit-test configuration |
 
-| Script    | Command        | Purpose                              |
-| --------- | -------------- | ------------------------------------ |
-| `dev`     | `vite`         | Start the Vite development server    |
-| `build`   | `vite build`   | Create a production build            |
-| `lint`    | `eslint .`     | Run ESLint                           |
-| `preview` | `vite preview` | Preview the production build locally |
-| `test`    | `vitest run`   | Run the frontend test suite          |
+## Deployment Notes
 
-### Backend
+The frontend repository includes a Vercel rewrite for /api/v1/* requests and a server-side API proxy. In a deployment that uses this same-origin proxy, set:
 
-| Script            | Command                 | Purpose                               |
-| ----------------- | ----------------------- | ------------------------------------- |
-| `build`           | `nest build`            | Build the NestJS application          |
-| `start`           | `nest start`            | Start the built NestJS application    |
-| `start:dev`       | `nest start --watch`    | Start the backend in development mode |
-| `start:prod`      | `node dist/main`        | Start the production build            |
-| `prisma:generate` | `prisma generate`       | Generate Prisma Client                |
-| `prisma:migrate`  | `prisma migrate dev`    | Run development migrations            |
-| `prisma:deploy`   | `prisma migrate deploy` | Apply committed migrations            |
-| `lint`            | `oxlint src/ test/`     | Run backend lint checks               |
-| `test`            | `vitest run`            | Run the backend test suite            |
-
-## Testing
-
-### Frontend
-
-```bash
-cd todo-app
-npm test
+```env
+VITE_API_URL=same-origin
 ```
 
-The frontend test suite currently contains **157 tests** covering areas including:
+Configure the Vercel API proxy's server-side environment variables in the Vercel project settings. Do not put proxy bypass secrets or backend credentials in frontend-exposed variables such as VITE_*.
 
-- Application data and migration logic
-- Query and filtering behavior
-- Concurrent mutation protection
-- Error handling
-- Dialog and mobile drawer accessibility
-- Focus management
-- Search behavior
-- Task and checklist interactions
-- Responsive UI behavior
+The API's CORS_ORIGIN must contain the exact browser origin(s) that are allowed to call it. Do not use wildcard origins with credentialed authentication cookies.
 
-### Backend
+## Scope and Boundaries
 
-```bash
-cd todo-api
-npm test
+- Each account has its own lists, tasks, and Inbox. The application does not currently provide shared lists, team workspaces, or collaboration between accounts.
+- Refresh-token and CSRF cookies are managed by the backend; the frontend does not persist access tokens in localStorage.
+- Local storage is used for UI preferences and for reading supported data from the legacy pre-API version during migration.
+- Authentication and data isolation depend on the backend being configured with REQUIRE_AUTH=enforce. See the backend README before changing this setting.
+
+## Project Structure
+
+```text
+src/
+├── components/
+│   ├── auth/       # Login and registration UI
+│   ├── common/     # Shared UI components
+│   ├── layout/     # Sidebar, navigation, mobile drawer
+│   ├── list/       # List-related components
+│   ├── task/       # Task and checklist components
+│   └── ui/         # Reusable UI primitives
+├── context/        # Authentication context and provider
+├── hooks/          # Application data and reusable hooks
+├── lib/            # API client, auth session, migration, utilities
+├── pages/          # Inbox, completed, and route-level views
+├── routes/         # React Router configuration
+└── test/           # Vitest and Testing Library tests
 ```
-
-The backend test suite currently contains **12 tests** covering core API and application behavior.
-
-The project uses **Vitest** for testing and **Testing Library** for frontend component integration tests.
-
-## Deployment
-
-> **Current status: not yet deployed.**
->
-> The following platforms represent the intended demo deployment target for the portfolio version of the project.
-
-| Part         | Target | Purpose                     |
-| ------------ | ------ | --------------------------- |
-| **Frontend** | Vercel | Host the React/Vite SPA     |
-| **Backend**  | Render | Host the NestJS API         |
-| **Database** | Neon   | Managed PostgreSQL database |
-
-The frontend requires `VITE_API_URL` to point to the deployed backend API.
-
-The backend requires `DATABASE_URL` and an appropriate `CORS_ORIGIN` configuration for the deployed frontend.
-
-The production deployment process will use the existing Prisma migration system rather than modifying the database schema manually.
-
-## Current Scope / Limitations
-
-Tasknote is currently designed as a **single-user portfolio application**.
-
-- No authentication or authorization
-- No multi-user ownership or data isolation
-- No rate limiting
-- No dedicated production request-size limits
-- No production-grade security-header configuration
-- No advanced observability or monitoring
-- No pagination or virtualization for very large task collections
-
-The current application is suitable for **demo and portfolio deployment**, but it should not be treated as a fully hardened public multi-user production service.
-
-There are also a small number of asynchronous frontend tests that have shown timing-related flakiness during full-suite execution. These do not currently correspond to identified application functionality bugs and remain part of the testing backlog.
-
-## Roadmap
-
-- **Authentication & authorization** — add user accounts and ownership boundaries
-- **Production hardening** — rate limiting, security headers, request-size controls, structured logging, and monitoring
-- **CI/CD** — automated testing, linting, builds, and deployment through GitHub Actions
-- **Dependency cleanup** — remove unused dependencies and continue security/audit maintenance
-- **Test stabilization** — eliminate timing-sensitive test flakiness
-- **Pagination / virtualization** — improve scalability for large task collections
-- **Multi-user support** — introduce ownership, sharing, and collaboration features
 
 ## Author
 
-**Amir**
+**Amir Taghizadeh**
 
-[GitHub — Amir97t](https://github.com/Amir97t)
-
-## License
-
-This project is currently **unlicensed** and is intended for portfolio demonstration purposes.
+- Portfolio: https://amirdev97.vercel.app/en
+- GitHub: https://github.com/Amir97t
